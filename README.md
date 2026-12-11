@@ -33,6 +33,39 @@ node $C cleanup
 
 Feature Map とコードが合っているかは `pnpm check:feature-map` で確かめる。
 
+## デモの仕組み
+
+仕事は GitHub の Issue（カード）で進め、ボードは GitHub Projects を使う。自作のツールは使わない。
+
+| 決めること | 置き場所 |
+|---|---|
+| エージェントへの指示 | `AGENTS.md`（`CLAUDE.md` はそれを読み込むだけ） |
+| カードの書式 | `.github/ISSUE_TEMPLATE/card.yml`：終わったときに見える振る舞いを必須にする |
+| 工程の間のファイル | `tasks/<Issue 番号>/`：`investigation.md`・`plan.md`・`verification.md` |
+| 計画の承認 | 人が Issue に `plan-approved` のラベルを付ける |
+| 入れる判断へ進める条件 | `scripts/gate/`：計画の承認、証拠のファイル、前後の件数、保護したファイル。手元では `pnpm gate --local <番号>`、PR では `evidence-gate` の workflow（定義は main から読む） |
+| 検査 | `lint-test` の workflow：PR のコードを、main の検査の設定で確かめる |
+| 書き換えさせないもの | `.claude/settings.json`（deny とサンドボックス）と `.github/CODEOWNERS` |
+| 入れるか | 人が PR の証拠と差分を読んで merge する |
+
+GitHub の側の準備（ラベル、main のルール、ボード）は `bash scripts/setup/github.sh <owner/repo>` で行う。
+
+### 前後を流して比べる
+
+直したかった失敗は、`evals/` に依頼の文と合否の確かめ方の組で残してある。指示のファイルや仕組みを変えたら、新しいセッションで何回か流して比べる。Claude Code の `claude` コマンドを使う。
+
+```sh
+pnpm eval --label A --ref main --runs 3
+pnpm eval --label B --ref main --runs 3 --append-agents "サーバーから取るときは、遅れて届いた前の応答で画面を上書きしない。"
+pnpm eval --summary
+```
+
+1回ごとに別の worktree とポートで流し、合否は main の `evals/` の確かめ方で決める。費用は `claude` が出す見積もりで、請求額ではない。結果と記録は `.eval/` に残る（commit しない）。
+
+## 秘密
+
+このリポジトリには、鍵やトークンなどの秘密を置かない。`.env` は `.gitignore` に入れてあり、エージェントからも読めないようにしてある（`.claude/settings.json`）。
+
 ## ライセンス
 
 MIT

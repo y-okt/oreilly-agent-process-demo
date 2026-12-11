@@ -1,0 +1,22 @@
+name: カード
+description: エージェントに任せる仕事。調査・計画・実装・レビューの順に進む
+labels: [card]
+body:
+  - type: textarea
+    id: request
+    attributes:
+      label: 届いた報告・頼みたいこと
+      description: 報告なら、報告者の言葉のまま貼る
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: 終わったときに見える振る舞い
+      description: 「この操作をすると、この表示になる」の形で書く
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: 触らない範囲

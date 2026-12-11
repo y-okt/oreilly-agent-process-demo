@@ -1,0 +1,10 @@
+# 合否・指示・権限を決めるファイル。変える PR は、持ち主が差分を読む（evidence-gate は owner-ok のラベルを待つ）。
+/AGENTS.md          @y-okt
+/CLAUDE.md          @y-okt
+/.claude/           @y-okt
+/.github/           @y-okt
+/eslint.config.js   @y-okt
+/tsconfig.json      @y-okt
+/package.json       @y-okt
+/scripts/           @y-okt
+/evals/             @y-okt

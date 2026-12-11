@@ -1,0 +1,33 @@
+# PR のコードを、main の検査の設定で確かめる。PR が設定を書き換えていても、main の方で検査する。
+name: lint-test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: main の検査の設定に戻す
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch origin main
+          git checkout FETCH_HEAD -- eslint.config.js tsconfig.json package.json pnpm-lock.yaml scripts/
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm check:feature-map
+      - run: pnpm build
