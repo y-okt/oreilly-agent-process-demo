@@ -1,0 +1,12 @@
+node_modules
+dist/
+evidence/
+.verify-dashboard/
+.DS_Store
+# 秘密と手元の設定は入れない
+.env
+.env.*
+.claude/
+.codex/
+.vscode/
+.idea/
