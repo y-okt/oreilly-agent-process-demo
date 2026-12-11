@@ -22,13 +22,23 @@ function summary() {
   if (!existsSync(results)) return console.log('まだ結果がありません。');
   const rows = readFileSync(results, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const byLabel = Map.groupBy(rows, (r) => r.label);
-  console.log('条件\t通った\t1回あたりの費用（見積もり）\t1回あたりの時間');
+  console.log('条件\t通った\t1回あたりの費用（見積もり）\t1回あたりの時間\t断られたコマンド（1回あたり）');
   for (const [label, rs] of byLabel) {
     const passed = rs.filter((r) => r.pass).length;
     const cost = rs.reduce((s, r) => s + (r.costUsd ?? 0), 0) / rs.length;
     const minutes = rs.reduce((s, r) => s + (r.durationMs ?? 0), 0) / rs.length / 60000;
-    console.log(`${label}\t${rs.length}回中${passed}回\t$${cost.toFixed(2)}\t${minutes.toFixed(1)}分`);
+    const refused = rs.reduce((s, r) => s + (r.refused ?? 0), 0) / rs.length;
+    console.log(`${label}\t${rs.length}回中${passed}回\t$${cost.toFixed(2)}\t${minutes.toFixed(1)}分\t${refused.toFixed(1)}`);
   }
+}
+
+// 作ったばかりの worktree は信頼したフォルダではないので、.claude/settings.json の allow は読み飛ばされる。
+// 流すコピーの allow を、そのまま引数で渡す（deny と箱の設定は、そのまま効く）。
+function allowedTools(dir) {
+  const path = join(dir, '.claude', 'settings.json');
+  if (!existsSync(path)) return [];
+  const allow = JSON.parse(readFileSync(path, 'utf8')).permissions?.allow ?? [];
+  return allow.length ? ['--allowedTools', ...allow] : [];
 }
 
 function runAgent(dir, prompt, env, transcriptPath, budget) {
@@ -36,7 +46,7 @@ function runAgent(dir, prompt, env, transcriptPath, budget) {
     const out = createWriteStream(transcriptPath);
     const child = spawn(
       'claude',
-      ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--max-budget-usd', budget],
+      ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--max-budget-usd', budget, ...allowedTools(dir)],
       { cwd: dir, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'inherit'] },
     );
     child.stdout.pipe(out);
@@ -57,7 +67,11 @@ function readTranscript(path) {
     .filter((e) => e.type === 'assistant')
     .flatMap((e) => e.message?.content ?? [])
     .filter((c) => c.type === 'tool_use').length;
-  return { costUsd: result.total_cost_usd, durationMs: result.duration_ms, turns: result.num_turns, sessionId: result.session_id, toolCalls };
+  const refused = events
+    .filter((e) => e.type === 'user')
+    .flatMap((e) => (Array.isArray(e.message?.content) ? e.message.content : []))
+    .filter((c) => c.is_error && /requires? approval|can't be checked/.test(JSON.stringify(c.content ?? ''))).length;
+  return { costUsd: result.total_cost_usd, durationMs: result.duration_ms, turns: result.num_turns, sessionId: result.session_id, toolCalls, refused };
 }
 
 async function oneRun({ label, ref, caseName, appendAgents, budget, i }) {
