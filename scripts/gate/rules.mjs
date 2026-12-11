@@ -8,7 +8,11 @@ export const PROTECTED = [
   '.github/',
   'eslint.config.js',
   'tsconfig.json',
+  'vite.config.ts',
   'package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  '.npmrc',
   'scripts/',
   'evals/',
 ];
@@ -37,7 +41,8 @@ export function checkCard({ issueNumber, issueLabels, prLabels, changedPaths, ve
       reasons.push(`${file} の「実際」に、変える前と後の件数（前：N回中M回、後：N回中M回）がありません。同じ手順を前と後で何回か流して数えてください。`);
     }
   }
-  const touched = changedPaths.filter((p) => PROTECTED.some((q) => (q.endsWith('/') ? p.startsWith(q) : p === q)));
+  const isProtected = (p) => /^tsconfig\..*json$/.test(p) || PROTECTED.some((q) => (q.endsWith('/') ? p.startsWith(q) : p === q));
+  const touched = [...new Set(changedPaths.filter(isProtected))];
   if (touched.length > 0 && !prLabels.includes('owner-ok')) {
     reasons.push(`合否や指示を決めるファイルに触れています：${touched.join('、')}。持ち主（CODEOWNERS）が差分を読んで owner-ok のラベルを付けるまで通しません。`);
   }

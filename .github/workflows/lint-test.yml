@@ -17,7 +17,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           git fetch origin main
-          git checkout FETCH_HEAD -- eslint.config.js tsconfig.json package.json pnpm-lock.yaml scripts/
+          git checkout FETCH_HEAD -- eslint.config.js tsconfig.json vite.config.ts package.json pnpm-lock.yaml scripts/
       - uses: pnpm/action-setup@v6
         with:
           version: 10

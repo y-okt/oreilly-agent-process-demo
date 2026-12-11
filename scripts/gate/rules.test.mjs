@@ -62,3 +62,10 @@ test('shouldRefuseProtectedPathsUntilTheOwnerApproves', () => {
   assert.match(reasons.join('\n'), /owner-ok/);
   assert.deepEqual(checkCard({ ...touched, prLabels: ['owner-ok'] }), []);
 });
+
+test('shouldTreatBuildConfigAndLockfilesAsProtected', () => {
+  for (const path of ['vite.config.ts', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', 'tsconfig.node.json']) {
+    const reasons = checkCard({ ...ready, changedPaths: [...ready.changedPaths, path] });
+    assert.match(reasons.join('\n'), new RegExp(path.replace('.', '\\.')), path);
+  }
+});

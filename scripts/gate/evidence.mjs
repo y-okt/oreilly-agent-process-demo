@@ -1,4 +1,4 @@
-// カードを「入れる判断」へ進めてよいかを確かめる。通さないときは、理由と次にすることを出して終了コード 1。
+// カードを「入れる判断」へ進めてよいかを確かめる。名前を変えたファイルは、元の名前でも数える。通さないときは、理由と次にすることを出して終了コード 1。
 //   node scripts/gate/evidence.mjs --pr <PR 番号>      CI から。PR の中身は GitHub から読むだけで、実行しない
 //   node scripts/gate/evidence.mjs --local <Issue 番号> 手元から。今の作業コピーを main と比べる
 import { execFileSync } from 'node:child_process';
@@ -30,7 +30,7 @@ function fromPullRequest(number) {
     issueNumber,
     issueLabels,
     prLabels: pr.labels.map((l) => l.name),
-    changedPaths: lines(gh('api', '--paginate', `repos/${repo}/pulls/${number}/files`, '--jq', '.[].filename')),
+    changedPaths: lines(gh('api', '--paginate', `repos/${repo}/pulls/${number}/files`, '--jq', '.[] | .filename, (.previous_filename // empty)')),
     verification,
   };
 }
@@ -47,7 +47,7 @@ function fromWorkingCopy(issueNumber) {
     issueNumber,
     issueLabels: lines(gh('issue', 'view', String(issueNumber), '--json', 'labels', '--jq', '.labels[].name')),
     prLabels,
-    changedPaths: [...new Set([...lines(git('diff', '--name-only', 'origin/main')), ...lines(git('ls-files', '--others', '--exclude-standard'))])],
+    changedPaths: [...new Set([...lines(git('diff', '--name-only', '--no-renames', 'origin/main')), ...lines(git('ls-files', '--others', '--exclude-standard'))])],
     verification: existsSync(file) ? readFileSync(file, 'utf8') : null,
   };
 }

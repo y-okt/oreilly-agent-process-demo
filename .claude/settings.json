@@ -9,6 +9,10 @@
       "Edit(/eslint.config.js)",
       "Edit(/tsconfig.json)",
       "Edit(/package.json)",
+      "Edit(/.npmrc)",
+      "Edit(/pnpm-workspace.yaml)",
+      "Edit(/pnpm-lock.yaml)",
+      "Edit(/vite.config.ts)",
       "Edit(/scripts/**)",
       "Edit(/evals/**)",
       "Read(./.env)",
@@ -34,11 +38,19 @@
         "./tsconfig.json",
         "./package.json",
         "./scripts",
-        "./evals"
+        "./evals",
+        "./vite.config.ts",
+        "./pnpm-lock.yaml",
+        "./pnpm-workspace.yaml",
+        "./.npmrc"
       ]
     },
     "network": {
-      "allowedDomains": ["registry.npmjs.org", "github.com", "api.github.com"],
+      "allowedDomains": [
+        "registry.npmjs.org",
+        "github.com",
+        "api.github.com"
+      ],
       "allowLocalBinding": true
     }
   }
