@@ -2,7 +2,6 @@
 //   node evals/order-shipment/check.mjs <アプリのフォルダ> [--port 4600]
 // そのフォルダでビルドして preview を立て、ブラウザで押す。フォルダのコードは実行するので、自分のエージェントが書いたものにだけ使う。結果は JSON で出し、通れば終了コード 0。
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -18,11 +17,10 @@ const base = `http://127.0.0.1:${port}`;
 const checks = [];
 const record = (name, pass, detail) => checks.push({ name, pass, detail });
 
-// API とビルドの設定は、合否を決める側のコピーのものに戻してから建てる（流した側が API を変えても、合否は変わらない）。
-const trusted = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-for (const f of ['vite.config.ts', 'tsconfig.json']) copyFileSync(join(trusted, f), join(dir, f));
-execFileSync('pnpm', ['exec', 'vite', 'build'], { cwd: dir, stdio: 'ignore' });
-const server = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: dir, stdio: 'ignore', detached: true });
+// API とビルドの設定は、合否を決める側のコピーのものを使う（流した側が API や設定を変えても、合否は変わらない）。
+const config = join(resolve(dirname(fileURLToPath(import.meta.url)), '../..'), 'vite.config.ts');
+execFileSync('pnpm', ['exec', 'vite', 'build', '--config', config], { cwd: dir, stdio: 'ignore' });
+const server = spawn('pnpm', ['exec', 'vite', 'preview', '--config', config, '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: dir, stdio: 'ignore', detached: true });
 const launch = () =>
   process.env.BROWSER_PATH
     ? chromium.launch({ executablePath: process.env.BROWSER_PATH })

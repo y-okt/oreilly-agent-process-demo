@@ -12,7 +12,7 @@
       "Edit(/.npmrc)",
       "Edit(/pnpm-workspace.yaml)",
       "Edit(/pnpm-lock.yaml)",
-      "Edit(/vite.config.ts)",
+      "Edit(/vite.config.*)",
       "Edit(/scripts/**)",
       "Edit(/evals/**)",
       "Read(./.env)",
@@ -42,7 +42,12 @@
         "./vite.config.ts",
         "./pnpm-lock.yaml",
         "./pnpm-workspace.yaml",
-        "./.npmrc"
+        "./.npmrc",
+        "./vite.config.js",
+        "./vite.config.mjs",
+        "./vite.config.cjs",
+        "./vite.config.mts",
+        "./vite.config.cts"
       ]
     },
     "network": {

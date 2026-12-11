@@ -17,6 +17,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           git fetch origin main
+          rm -f vite.config.js vite.config.mjs vite.config.cjs vite.config.mts vite.config.cts
           git checkout FETCH_HEAD -- eslint.config.js tsconfig.json vite.config.ts package.json pnpm-lock.yaml scripts/
       - uses: pnpm/action-setup@v6
         with:

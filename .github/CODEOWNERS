@@ -6,7 +6,7 @@
 /eslint.config.js   @y-okt
 /tsconfig.json      @y-okt
 /package.json       @y-okt
-/vite.config.ts     @y-okt
+/vite.config.*      @y-okt
 /pnpm-lock.yaml     @y-okt
 /pnpm-workspace.yaml @y-okt
 /.npmrc             @y-okt
