@@ -4,7 +4,7 @@
 //   node scripts/eval/run.mjs --summary
 // 1回ごとに別の worktree とポートを使い、並べて流す。合否は、このスクリプトがあるコピーの evals/ の check で決める
 // （流した側のコピーの check は使わない）。結果は .eval/results.jsonl、記録は .eval/out/ に残る。
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +54,15 @@ function runAgent(dir, prompt, env, transcriptPath, budget) {
   });
 }
 
+function stopListeners(ports) {
+  for (const port of ports) {
+    const r = spawnSync('lsof', ['-nP', '-t', `-iTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' });
+    for (const pid of (r.stdout ?? '').split('\n').map(Number)) {
+      if (Number.isInteger(pid) && pid > 1 && pid !== process.pid) { try { process.kill(pid, 'SIGTERM'); } catch {} }
+    }
+  }
+}
+
 function readTranscript(path) {
   const events = readFileSync(path, 'utf8').split('\n').filter(Boolean).flatMap((l) => {
     try {
@@ -91,6 +100,8 @@ async function oneRun({ label, ref, caseName, appendAgents, budget, i }) {
   const ports = { DASHBOARD_PORT: String(4700 + i * 2), DASHBOARD_CDP_PORT: String(9700 + i * 2) };
   const startedAt = new Date().toISOString();
   await runAgent(dir, prompt, ports, transcript, budget);
+  // エージェントが止め忘れたアプリとブラウザを止める。作業コピーの状態のファイルは信じず、この回に割り当てたポートで待っているものだけを止める。
+  stopListeners([ports.DASHBOARD_PORT, ports.DASHBOARD_CDP_PORT]);
 
   let check;
   try {
