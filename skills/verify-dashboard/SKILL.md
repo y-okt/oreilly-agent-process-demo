@@ -7,7 +7,7 @@ description: 売上ダッシュボードを、利用者と同じ操作でブラ�
 
 売上ダッシュボードを起動して、利用者と同じ操作で動かし、画面の状態（JSON）とスクリーンショットを証拠として残す。
 
-ツールは `control-dashboard.mjs`（この skill と同じフォルダ）。リポジトリの直下で実行する。以下では `C=skills/verify-dashboard/control-dashboard.mjs` と置く。出力はすべて JSON。失敗したときは `reason` と、次にすることを書いた `next` が返る。
+ツールは `control-dashboard.mjs`（この skill と同じフォルダ）。リポジトリの直下で実行する。以下では `C=skills/verify-dashboard/control-dashboard.mjs` と置くが、実行するときは `$C` を使わず、`node skills/verify-dashboard/control-dashboard.mjs launch` のようにパスをそのまま書く（変数を使うと、許可の判定ができずに断られる）。出力はすべて JSON。失敗したときは `reason` と、次にすることを書いた `next` が返る。
 
 ## 1. どの機能の話かを決める
 
