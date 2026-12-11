@@ -1,7 +1,9 @@
-# カードを「入れる判断」へ進めてよいか。定義は main から読み、PR のファイルはデータとして読むだけで実行しない。
+# カードを「入れる判断」へ進めてよいか。判定のスクリプトは main のものを使い、PR のファイルは GitHub から読むだけで実行しない。
+# pull_request で動かすので、この workflow のファイル自体は PR の側のものになる。.github/ を変える PR は
+# 判定が owner-ok のラベルを求めるが、workflow ごと書き換えられると効かない。そこは持ち主が差分を読んで止める。
 name: evidence-gate
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 permissions:
   contents: read
@@ -12,6 +14,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: main
+          sparse-checkout: scripts/gate
       - uses: actions/setup-node@v6
         with:
           node-version: 24

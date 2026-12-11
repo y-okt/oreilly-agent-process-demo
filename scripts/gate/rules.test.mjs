@@ -64,8 +64,8 @@ test('shouldRefuseProtectedPathsUntilTheOwnerApproves', () => {
 });
 
 test('shouldTreatBuildConfigAndLockfilesAsProtected', () => {
-  for (const path of ['vite.config.ts', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', 'tsconfig.node.json']) {
+  for (const path of ['vite.config.ts', 'vite.config.js', 'vite.config.mts', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', 'tsconfig.node.json']) {
     const reasons = checkCard({ ...ready, changedPaths: [...ready.changedPaths, path] });
-    assert.match(reasons.join('\n'), new RegExp(path.replace('.', '\\.')), path);
+    assert.match(reasons.join('\n'), new RegExp(path.replaceAll('.', '\\.')), path);
   }
 });
