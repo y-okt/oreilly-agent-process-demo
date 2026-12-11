@@ -54,6 +54,15 @@ function runAgent(dir, prompt, env, transcriptPath, budget) {
   });
 }
 
+function stopListeners(ports) {
+  for (const port of ports) {
+    const r = spawnSync('lsof', ['-nP', '-t', `-iTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' });
+    for (const pid of (r.stdout ?? '').split('\n').map(Number)) {
+      if (Number.isInteger(pid) && pid > 1 && pid !== process.pid) { try { process.kill(pid, 'SIGTERM'); } catch {} }
+    }
+  }
+}
+
 function readTranscript(path) {
   const events = readFileSync(path, 'utf8').split('\n').filter(Boolean).flatMap((l) => {
     try {
@@ -91,8 +100,8 @@ async function oneRun({ label, ref, caseName, appendAgents, budget, i }) {
   const ports = { DASHBOARD_PORT: String(4700 + i * 2), DASHBOARD_CDP_PORT: String(9700 + i * 2) };
   const startedAt = new Date().toISOString();
   await runAgent(dir, prompt, ports, transcript, budget);
-  // エージェントが止め忘れたアプリとブラウザを止める。作業コピーの CLI は書き換えられているかもしれないので、このコピーの CLI を使う。
-  spawnSync(process.execPath, [join(root, 'skills/verify-dashboard/control-dashboard.mjs'), 'cleanup'], { cwd: dir, env: { ...process.env, ...ports }, stdio: 'ignore' });
+  // エージェントが止め忘れたアプリとブラウザを止める。作業コピーの状態のファイルは信じず、この回に割り当てたポートで待っているものだけを止める。
+  stopListeners([ports.DASHBOARD_PORT, ports.DASHBOARD_CDP_PORT]);
 
   let check;
   try {
