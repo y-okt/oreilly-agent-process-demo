@@ -6,7 +6,8 @@ evidence/
 # 秘密と手元の設定は入れない
 .env
 .env.*
-.claude/
+.claude/settings.local.json
 .codex/
 .vscode/
 .idea/
+.eval/
