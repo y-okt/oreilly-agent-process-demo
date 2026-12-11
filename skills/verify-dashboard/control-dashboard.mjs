@@ -4,7 +4,7 @@
 //   node skills/verify-dashboard/control-dashboard.mjs --help
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -65,6 +65,22 @@ function sourceRevision() {
 
 const cdpAnswering = () => fetch(`http://127.0.0.1:${CDP_PORT}/json/version`).then((r) => r.ok, () => false);
 
+// scripts/verify/browser.mjs が、この作業コピーのために起動したブラウザか。起動時の引数の目印で見分ける。
+// 目印の無いブラウザ（ほかの作業コピーや、人がデバッグ用に開いたもの）にはつながず、閉じもしない。
+async function cdpCall(method) {
+  const ws = await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`).then((r) => r.json()).then((v) => v.webSocketDebuggerUrl, () => null);
+  if (!ws) return null;
+  return new Promise((done) => {
+    const sock = new WebSocket(ws);
+    const finish = (v) => { try { sock.close(); } catch {} done(v); };
+    sock.onopen = () => sock.send(JSON.stringify({ id: 1, method }));
+    sock.onmessage = (m) => finish(JSON.parse(m.data));
+    sock.onerror = () => finish(null);
+    setTimeout(() => finish(null), 3000);
+  });
+}
+const ownedBrowser = async () => (await cdpCall('Browser.getBrowserCommandLine'))?.result?.arguments?.includes(`--verify-dashboard-root=${realpathSync(process.cwd())}`) === true;
+
 async function fetchHtml() { try { return await (await fetch(APP_URL)).text(); } catch { return null; } }
 
 function build() {
@@ -87,7 +103,7 @@ async function serveBrowser() {
   const profile = join(STATE_DIR, 'profile');
   let context;
   // scripts/verify/browser.mjs が箱の外で起動したブラウザがあれば、それにつなぐ（箱の中では Chromium が起動しない）
-  if (await cdpAnswering()) {
+  if (await ownedBrowser()) {
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
     context = browser.contexts()[0];
     await (context.pages()[0] ?? (await context.newPage())).setViewportSize(opts.viewport);
@@ -215,6 +231,7 @@ async function launch() {
   if (readState()) fail(`${STATE} が残っています。`, 'cleanup を実行してから launch してください。');
   if (await fetchHtml()) fail(`ポート ${APP_PORT} は、ほかのプロセスが使っています。`, 'DASHBOARD_PORT で別の番号を指定してください。別のインスタンスを操作しないためです。');
   const externalBrowser = await cdpAnswering();
+  if (externalBrowser && !(await ownedBrowser())) fail(`ポート ${CDP_PORT} は、ほかのブラウザが使っています。`, 'DASHBOARD_CDP_PORT で別の番号を指定してください。ほかのブラウザを操作しないためです。');
   const source = sourceRevision();
   build();
   mkdirSync(STATE_DIR, { recursive: true });
@@ -421,14 +438,8 @@ async function rebuild() {
 }
 
 async function closeExternalBrowser() {
-  const ws = await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`).then((r) => r.json()).then((v) => v.webSocketDebuggerUrl, () => null);
-  if (!ws) return false;
-  await new Promise((done) => {
-    const sock = new WebSocket(ws);
-    sock.onopen = () => sock.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
-    sock.onmessage = sock.onclose = sock.onerror = () => done();
-    setTimeout(done, 3000);
-  });
+  if (!(await ownedBrowser())) return false;
+  await cdpCall('Browser.close');
   return true;
 }
 
