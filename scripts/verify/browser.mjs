@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+// 確かめるためのヘッドレスのブラウザを、エージェントの箱（サンドボックス）の外で起動する。
+//   node scripts/verify/browser.mjs
+// macOS の箱の中では Chromium が起動しない（OS のサービスへの登録が拒まれる）。そこで、このコマンドだけを
+// .claude/settings.json の excludedCommands で箱の外に出し、ブラウザ自身は別の狭い箱に入れる。
+// ブラウザが書けるのは自分の一時フォルダだけ、つなげるのは localhost だけ。エージェントは箱の中から、
+// DASHBOARD_CDP_PORT のポートでこのブラウザを操作する。
+// 箱の外で動くので、Node の組み込みのモジュールしか読み込まない（node_modules はエージェントが書ける）。
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const PORT = Number(process.env.DASHBOARD_CDP_PORT ?? 9333);
+const VERSION_URL = `http://127.0.0.1:${PORT}/json/version`;
+
+const out = (o, code = 0) => { console.log(JSON.stringify(o, null, 2)); process.exit(code); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const answering = () => fetch(VERSION_URL).then((r) => r.ok, () => false);
+
+function findBrowser() {
+  const cache = join(homedir(), 'Library', 'Caches', 'ms-playwright');
+  const shells = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium_headless_shell-\d+$/.test(d)).sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1])) : [];
+  for (const d of shells) {
+    for (const arch of ['mac-arm64', 'mac-x64']) {
+      const bin = join(cache, d, `chrome-headless-shell-${arch}`, 'chrome-headless-shell');
+      if (existsSync(bin)) return bin;
+    }
+  }
+  return null;
+}
+
+// ブラウザを入れる箱。書けるのは dir の下だけ、外へは localhost にしかつなげない。
+const profile = (dir) => `(version 1)
+(allow default)
+(deny file-write*)
+(allow file-write* (subpath "${dir}") (literal "/dev/null") (subpath "/dev/fd"))
+(deny network-outbound)
+(allow network-outbound (remote ip "localhost:*") (remote unix-socket))
+`;
+
+if (process.platform !== 'darwin') out({ ok: false, reason: 'このコマンドは macOS 用です。', next: 'Linux では、箱の中で control-dashboard.mjs launch がブラウザを起動できるかを、先に試してください。' }, 1);
+if (await answering()) out({ ok: true, reused: true, cdpPort: PORT, next: 'node skills/verify-dashboard/control-dashboard.mjs launch' });
+const bin = findBrowser();
+if (!bin) out({ ok: false, reason: 'Playwright のヘッドレスの Chromium がありません。', next: '人が、箱の外で pnpm exec playwright install chromium-headless-shell を実行してください。' }, 1);
+
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'verify-browser-')));
+writeFileSync(join(dir, 'browser.sb'), profile(dir));
+const child = spawn('sandbox-exec', ['-f', join(dir, 'browser.sb'), bin,
+  // Chromium 自身の箱は、箱の中では重ねて作れない（sandbox initialization failed）。外側の箱が代わりに囲む。
+  '--headless', '--no-sandbox', `--remote-debugging-port=${PORT}`, '--remote-debugging-address=127.0.0.1',
+  `--user-data-dir=${join(dir, 'profile')}`, '--lang=ja-JP', '--window-size=1280,900', '--no-first-run', 'about:blank'],
+{ detached: true, stdio: 'ignore', env: { ...process.env, TMPDIR: dir, TZ: 'Asia/Tokyo' } });
+child.unref();
+for (let i = 0; i < 75 && !(await answering()); i++) await sleep(200);
+if (!(await answering())) { try { process.kill(-child.pid); } catch {} out({ ok: false, reason: '15秒待っても、ブラウザが応答しません。', next: `ポート ${PORT} が空いているかを確かめてください。` }, 1); }
+out({ ok: true, cdpPort: PORT, pid: child.pid, writableOnly: dir, network: 'localhost だけ', next: 'node skills/verify-dashboard/control-dashboard.mjs launch' });

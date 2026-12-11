@@ -5,7 +5,7 @@ React + Vite + TypeScript。パッケージ管理は pnpm。
 ## 終わる前に
 
 - `pnpm typecheck`・`pnpm lint`・`pnpm check:feature-map`・`pnpm build` がすべて通ってから終える。通らないときは、検査ではなくコードを直す。
-- 画面の変更は、skill「verify-dashboard」（`skills/verify-dashboard/SKILL.md`）で、利用者と同じ操作で動かして確かめる。ポートは環境変数 `DASHBOARD_PORT` と `DASHBOARD_CDP_PORT` に入っていれば、それを使う。
+- 画面の変更は、skill「verify-dashboard」（`skills/verify-dashboard/SKILL.md`）で、利用者と同じ操作で動かして確かめる。ポートは環境変数 `DASHBOARD_PORT` と `DASHBOARD_CDP_PORT` に入っていれば、それを使う。サンドボックスの中ではブラウザが起動しないので、`launch` の前に `node scripts/verify/browser.mjs` を実行する（このコマンドだけが箱の外で動く）。
 - 機能を足したり、操作の手順を変えたりしたら、Feature Map（`skills/verify-dashboard/references/features/`）も同じ変更で直す。
 
 ## カード（GitHub の Issue）で進めるとき

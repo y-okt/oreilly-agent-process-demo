@@ -10,7 +10,7 @@ O'Reilly のライブトレーニング「AIコーディングエージェント
 
 - Node.js 22.13 以上
 - pnpm 10.26 以上
-- Chrome か Chromium（`pnpm exec playwright install chromium` で入る。別の場所のブラウザは `BROWSER_PATH` で指定する）
+- Playwright のヘッドレスの Chromium（`pnpm exec playwright install chromium-headless-shell`）。サンドボックスの外で、人が一度入れる
 
 ## 使い方
 
@@ -46,6 +46,7 @@ Feature Map とコードが合っているかは `pnpm check:feature-map` で確
 | 入れる判断へ進める条件 | `scripts/gate/`：計画の承認、証拠のファイル、前後の件数、保護したファイル。手元では `pnpm gate --local <番号>`、PR では `evidence-gate` の workflow（定義は main から読む） |
 | 検査 | `lint-test` の workflow：PR のコードを、main の検査の設定で確かめる |
 | 書き換えさせないもの | `.claude/settings.json`（deny とサンドボックス）と `.github/CODEOWNERS` |
+| ブラウザでの確認 | macOS のサンドボックスの中では Chromium が起動しない。`scripts/verify/browser.mjs` だけを `excludedCommands` で箱の外に出し、ブラウザは別の狭い箱（書けるのは自分の一時フォルダ、つなげるのは localhost だけ）で起動する。エージェントは箱の中から、そのブラウザを操作する |
 | 入れるか | 人が PR の証拠と差分を読んで merge する |
 
 GitHub の側の準備（ラベル、main のルール、ボード）は `bash scripts/setup/github.sh <owner/repo>` で行う。

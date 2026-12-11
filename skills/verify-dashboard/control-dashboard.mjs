@@ -21,7 +21,7 @@ const TITLE = '売上ダッシュボード';
 const PARTS = { page: 'main', filters: '.filters', cards: '[data-testid="summary-cards"]', chart: '[data-testid="sales-chart"]', table: '[data-testid="orders-table"]', help: '[role="dialog"]', customer: '[data-testid="customer-summary"]', settings: '[data-testid="unit-setting"]' };
 
 const HELP = {
-  launch: `ビルドして、アプリ（${APP_URL}）とヘッドレスのブラウザを起動する。ブラウザはコマンドをまたいで同じ画面と設定を保つ。ポートは DASHBOARD_PORT と DASHBOARD_CDP_PORT で変えられる。`,
+  launch: `ビルドして、アプリ（${APP_URL}）とヘッドレスのブラウザを起動する。サンドボックスの中では、先に node scripts/verify/browser.mjs でブラウザを箱の外に起動しておく（このツールはそれにつなぐ）。ブラウザはコマンドをまたいで同じ画面と設定を保つ。ポートは DASHBOARD_PORT と DASHBOARD_CDP_PORT で変えられる。`,
   doctor: '操作してよい状態かを確かめる。アプリとブラウザが生きているか、配信中の画面が今のソースから作られたものか。',
   state: '今の画面の状態を返す。page（dashboard|customer|settings）と、その画面の値（件数・集計・一覧・表示単位など）。',
   open: 'open dashboard|settings … 画面上部のメニューから移動する。',
@@ -46,7 +46,9 @@ const out = (o, code = 0) => { console.log(JSON.stringify(o, null, 2)); process.
 const fail = (reason, next, extra = {}) => out({ ok: false, reason, next, ...extra }, 1);
 const sha = (data) => createHash('sha256').update(data).digest('hex').slice(0, 12);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+// サンドボックスの中では、コマンドごとに別の箱になり、ほかの箱のプロセスには合図を送れない（EPERM）。EPERM は「いる」と読む。
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const STOP = join(STATE_DIR, 'stop');
 const readState = () => (existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : null);
 const writeState = (s) => { mkdirSync(STATE_DIR, { recursive: true }); writeFileSync(STATE, JSON.stringify(s, null, 2)); };
 
@@ -60,6 +62,8 @@ function sourceRevision() {
   for (const path of ['src', 'index.html', 'vite.config.ts', 'package.json']) if (existsSync(path)) walk(path);
   return hash.digest('hex').slice(0, 12);
 }
+
+const cdpAnswering = () => fetch(`http://127.0.0.1:${CDP_PORT}/json/version`).then((r) => r.ok, () => false);
 
 async function fetchHtml() { try { return await (await fetch(APP_URL)).text(); } catch { return null; } }
 
@@ -82,7 +86,12 @@ async function serveBrowser() {
   };
   const profile = join(STATE_DIR, 'profile');
   let context;
-  if (process.env.BROWSER_PATH) context = await chromium.launchPersistentContext(profile, { ...opts, executablePath: process.env.BROWSER_PATH });
+  // scripts/verify/browser.mjs が箱の外で起動したブラウザがあれば、それにつなぐ（箱の中では Chromium が起動しない）
+  if (await cdpAnswering()) {
+    const browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
+    context = browser.contexts()[0];
+    await (context.pages()[0] ?? (await context.newPage())).setViewportSize(opts.viewport);
+  } else if (process.env.BROWSER_PATH) context = await chromium.launchPersistentContext(profile, { ...opts, executablePath: process.env.BROWSER_PATH });
   else {
     try { context = await chromium.launchPersistentContext(profile, opts); }
     catch { context = await chromium.launchPersistentContext(profile, { ...opts, channel: 'chrome' }); }
@@ -104,7 +113,16 @@ async function serveBrowser() {
   const page = context.pages()[0] ?? (await context.newPage());
   await page.goto(APP_URL);
   writeFileSync(join(STATE_DIR, 'browser-ready'), String(process.pid));
-  await new Promise(() => {});
+  // cleanup は別の箱から呼ばれ、アプリを止められない。同じ箱で起動されたこのプロセスが、合図のファイルを見て止める。
+  for (;;) {
+    await sleep(200);
+    if (!existsSync(STOP)) continue;
+    const s = readState();
+    if (s?.appPid) { try { process.kill(-s.appPid, 'SIGTERM'); } catch { try { process.kill(s.appPid, 'SIGTERM'); } catch {} } }
+    if (s?.externalBrowser) await context.newCDPSession(page).then((c) => c.send('Browser.close')).catch(() => {});
+    else await context.close().catch(() => {});
+    process.exit(0);
+  }
 }
 
 async function connect() {
@@ -196,19 +214,20 @@ async function health(s) {
 async function launch() {
   if (readState()) fail(`${STATE} が残っています。`, 'cleanup を実行してから launch してください。');
   if (await fetchHtml()) fail(`ポート ${APP_PORT} は、ほかのプロセスが使っています。`, 'DASHBOARD_PORT で別の番号を指定してください。別のインスタンスを操作しないためです。');
-  if (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`).then(() => true, () => false)) fail(`ポート ${CDP_PORT} は、ほかのブラウザが使っています。`, 'DASHBOARD_CDP_PORT で別の番号を指定してください。別のブラウザを操作しないためです。');
+  const externalBrowser = await cdpAnswering();
   const source = sourceRevision();
   build();
   mkdirSync(STATE_DIR, { recursive: true });
-  const app = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(APP_PORT), '--strictPort', '--host', '127.0.0.1'], { detached: true, stdio: 'ignore' });
+  // pnpm を挟むと、cleanup で止めたときに vite が残ってポートをふさぐ。vite を直接起動する。
+  const app = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(APP_PORT), '--strictPort', '--host', '127.0.0.1'], { detached: true, stdio: 'ignore' });
   app.unref();
   for (let i = 0; i < 50 && !(await fetchHtml()); i++) await sleep(200);
   if (!(await fetchHtml())) { try { process.kill(-app.pid); } catch {} fail('10秒待っても、アプリが応答しません。', 'pnpm build が通るかを確かめてください。'); }
   const browser = spawn(process.execPath, [SELF, '__serve-browser'], { detached: true, stdio: 'ignore' });
   browser.unref();
-  writeState({ appPid: app.pid, browserPid: browser.pid, appUrl: APP_URL, cdpPort: CDP_PORT, sourceRevision: source, startedAt: new Date().toISOString() });
+  writeState({ appPid: app.pid, browserPid: browser.pid, externalBrowser, appUrl: APP_URL, cdpPort: CDP_PORT, sourceRevision: source, startedAt: new Date().toISOString() });
   for (let i = 0; i < 75 && !existsSync(join(STATE_DIR, 'browser-ready')); i++) await sleep(200);
-  if (!existsSync(join(STATE_DIR, 'browser-ready'))) fail('15秒待っても、ブラウザが起動しません。', 'Chrome か Playwright の Chromium を入れるか、BROWSER_PATH で場所を指定してください。その後 cleanup → launch。');
+  if (!existsSync(join(STATE_DIR, 'browser-ready'))) fail('15秒待っても、ブラウザが起動しません。', 'サンドボックスの中では、ブラウザを起動できません。cleanup の後、node scripts/verify/browser.mjs でブラウザを箱の外に起動してから、launch してください。');
   const view = await withPage(async (page) => { await settle(page); return readView(page); });
   out({ ok: true, url: APP_URL, state: view, next: '--help でコマンドを確かめ、操作して、state と screenshot で確かめます。' });
 }
@@ -401,15 +420,32 @@ async function rebuild() {
   await reload();
 }
 
-function cleanup() {
+async function closeExternalBrowser() {
+  const ws = await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`).then((r) => r.json()).then((v) => v.webSocketDebuggerUrl, () => null);
+  if (!ws) return false;
+  await new Promise((done) => {
+    const sock = new WebSocket(ws);
+    sock.onopen = () => sock.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
+    sock.onmessage = sock.onclose = sock.onerror = () => done();
+    setTimeout(done, 3000);
+  });
+  return true;
+}
+
+async function cleanup() {
   const s = readState();
+  const running = () => s && (alive(s.browserPid) || alive(s.appPid));
+  // 起動したプロセスに、止まるよう合図する（別の箱からは、直接は止められない）
+  if (running()) writeFileSync(STOP, '');
+  for (let i = 0; i < 50 && running(); i++) await sleep(100);
+  // 合図で止まらなかったもの（同じ箱の中、または箱の外での実行）は、直接止める
   if (s) for (const pid of [s.browserPid, s.appPid]) { if (alive(pid)) { try { process.kill(-pid, 'SIGTERM'); } catch { try { process.kill(pid, 'SIGTERM'); } catch {} } } }
-  // ブラウザが閉じ終わるのを待ってから、状態のフォルダを消す（閉じる途中にプロフィールを書き戻すため）
+  const browserClosed = s?.externalBrowser ? !(await cdpAnswering()) || (await closeExternalBrowser()) : null;
+  for (let i = 0; i < 30 && running(); i++) await sleep(100);
   const wait = new Int32Array(new SharedArrayBuffer(4));
-  for (let i = 0; i < 50 && s && (alive(s.browserPid) || alive(s.appPid)); i++) Atomics.wait(wait, 0, 0, 100);
   Atomics.wait(wait, 0, 0, 300);
   rmSync(STATE_DIR, { recursive: true, force: true });
-  out({ ok: true, stopped: s ? { app: s.appPid, browser: s.browserPid } : null, evidenceKept: existsSync(EVIDENCE) ? EVIDENCE : null });
+  out({ ok: true, stopped: s ? { app: s.appPid, browser: s.browserPid, externalBrowserClosed: browserClosed } : null, evidenceKept: existsSync(EVIDENCE) ? EVIDENCE : null });
 }
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -435,5 +471,5 @@ else if (cmd === 'screenshot') await screenshot(args);
 else if (cmd === 'snapshot') await snapshot(args);
 else if (cmd === 'reset') await reset();
 else if (cmd === 'rebuild') await rebuild();
-else if (cmd === 'cleanup') cleanup();
+else if (cmd === 'cleanup') await cleanup();
 else fail(`コマンド ${cmd} はありません。`, `--help で一覧を見てください。使えるもの：${Object.keys(HELP).join('、')}`);

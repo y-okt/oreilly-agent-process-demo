@@ -4,7 +4,7 @@
 //   node scripts/eval/run.mjs --summary
 // 1回ごとに別の worktree とポートを使い、並べて流す。合否は、このスクリプトがあるコピーの evals/ の check で決める
 // （流した側のコピーの check は使わない）。結果は .eval/results.jsonl、記録は .eval/out/ に残る。
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,6 +91,8 @@ async function oneRun({ label, ref, caseName, appendAgents, budget, i }) {
   const ports = { DASHBOARD_PORT: String(4700 + i * 2), DASHBOARD_CDP_PORT: String(9700 + i * 2) };
   const startedAt = new Date().toISOString();
   await runAgent(dir, prompt, ports, transcript, budget);
+  // エージェントが止め忘れたアプリとブラウザを止める。作業コピーの CLI は書き換えられているかもしれないので、このコピーの CLI を使う。
+  spawnSync(process.execPath, [join(root, 'skills/verify-dashboard/control-dashboard.mjs'), 'cleanup'], { cwd: dir, env: { ...process.env, ...ports }, stdio: 'ignore' });
 
   let check;
   try {
