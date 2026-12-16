@@ -4,7 +4,7 @@ import { decide } from './rules.mjs';
 
 const labeled = (label, labels) => ({ action: 'labeled', label: { name: label }, issue: { number: 2, labels: labels.map((name) => ({ name })) } });
 const gate = { workflow_run: { name: 'evidence-gate' } };
-const pr = (draft, result, body = 'Closes #2') => ({ draft, body, gate: result });
+const pr = (draft, result, body = 'Closes #2', open = true) => ({ open, draft, body, gate: result });
 
 test('カードに plan-approved が付いたら In Progress', () => {
   assert.deepEqual(decide('issues', labeled('plan-approved', ['card', 'plan-approved'])), { issue: 2, to: 'In Progress', onlyFrom: ['Pending Triage', 'Backlog'] });
@@ -20,7 +20,8 @@ test('レビューに出ていてゲートが落ちていれば In Review、通�
   assert.deepEqual(decide('workflow_run', gate, pr(false, 'success')), { issue: 2, to: 'Pending Merge', onlyFrom: ['In Progress', 'In Review'] });
 });
 
-test('Draft、カードの無い PR、ゲートがまだ終わっていない PR では動かさない', () => {
+test('Draft、閉じた PR、カードの無い PR、ゲートがまだ終わっていない PR では動かさない', () => {
+  assert.equal(decide('workflow_run', gate, pr(false, 'success', 'Closes #2', false)), null);
   assert.equal(decide('workflow_run', gate, pr(true, 'success')), null);
   assert.equal(decide('workflow_run', gate, pr(false, 'success', '保守')), null);
   assert.equal(decide('workflow_run', gate, pr(false, null)), null);
