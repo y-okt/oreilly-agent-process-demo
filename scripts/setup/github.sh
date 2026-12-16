@@ -18,13 +18,13 @@ if [ -n "$id" ]; then
 else
   gh api -X POST "repos/$repo/rulesets" --input "$here/ruleset.json" >/dev/null
 fi
-echo "ルール「$name」を入れました。"
+echo "ルール「${name}」を入れました。"
 
 if ! gh auth status 2>&1 | grep -q "'project'"; then
   echo "ボードは作っていません。gh auth refresh -s project の後に、もう一度流してください。"
   exit 0
 fi
-title="カード（$repo）"
+title="カード（${repo}）"
 number="$(gh project list --owner "$owner" --format json --jq ".projects[] | select(.title == \"$title\") | .number")"
 if [ -z "$number" ]; then
   number="$(gh project create --owner "$owner" --title "$title" --format json --jq .number)"
