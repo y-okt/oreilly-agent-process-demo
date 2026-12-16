@@ -31,4 +31,33 @@ if [ -z "$number" ]; then
   gh project link "$number" --owner "$owner" --repo "$repo"
 fi
 echo "ボード：$(gh project view "$number" --owner "$owner" --format json --jq .url)"
-echo "Status の選択肢を「調査・計画の承認待ち・実装・レビュー・入れる判断・完了」にするのは、ボードの画面の設定から行います。"
+project_id="$(gh project view "$number" --owner "$owner" --format json --jq .id)"
+
+# Status の列。初めからある Todo・In Progress・Done は、id を渡して名前だけ変える（「閉じたら Done へ」の自動の動きが Closed を指したままになる）。
+field="$(gh project field-list "$number" --owner "$owner" --format json --jq '.fields[] | select(.name == "Status")')"
+jq -n --argjson field "$field" '
+  def id(names): first($field.options[] | select(.name as $n | names | index($n)) | .id) // null;
+  def column(name; color; old): {name: name, color: color, description: ""} + (id([name] + old) | if . then {id: .} else {} end);
+  {
+    query: "mutation($field: ID!, $options: [ProjectV2SingleSelectFieldOptionInput!]!) { updateProjectV2Field(input: {fieldId: $field, singleSelectOptions: $options}) { clientMutationId } }",
+    variables: {field: $field.id, options: [
+      column("Pending Triage"; "GRAY"; ["Todo"]),
+      column("Backlog"; "ORANGE"; []),
+      column("In Progress"; "BLUE"; []),
+      column("In Review"; "PURPLE"; []),
+      column("Pending Merge"; "ORANGE"; []),
+      column("Closed"; "GREEN"; ["Done"])
+    ]}
+  }' | gh api graphql --input - >/dev/null
+echo "列：Pending Triage・Backlog・In Progress・In Review・Pending Merge・Closed"
+
+# 「Pull request linked to issue」の自動の動きは、PR とつながったカードを In Progress に戻してしまうので消す。
+# 列を動かすのは .github/workflows/board.yml。
+gh api graphql -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2 { workflows(first: 20) { nodes { id name } } } } }' -f id="$project_id" \
+  --jq '.data.node.workflows.nodes[] | select(.name == "Pull request linked to issue") | .id' |
+  while read -r workflow; do
+    gh api graphql -f query='mutation($id: ID!) { deleteProjectV2Workflow(input: {workflowId: $id}) { deletedWorkflowId } }' -f id="$workflow" >/dev/null
+  done
+
+gh secret list --repo "$repo" --json name --jq '.[].name' | grep -qx PROJECT_TOKEN ||
+  echo "カードを自動で動かすには、Projects の権限だけを持つトークンを、secret の PROJECT_TOKEN に入れてください（gh secret set PROJECT_TOKEN --repo ${repo}）。"

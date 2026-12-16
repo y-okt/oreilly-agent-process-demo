@@ -1,0 +1,35 @@
+# カードを、ボードの列へ動かす：plan-approved が付いたら In Progress、PR が ready になったら In Review、
+# ゲートが通ったら Pending Merge（落ちたら In Review に戻す）。merge で Closed へ動くのは、ボードの自動の動き。
+# スクリプトは main のものを使い、PR のコードは実行しない（pull_request_target と workflow_run は main の定義で動く）。
+# ボードに書き込むには、Projects の権限だけを持つトークンを、secret の PROJECT_TOKEN に入れる。無ければ何もしない。
+name: board
+on:
+  issues:
+    types: [labeled]
+  pull_request_target:
+    types: [ready_for_review]
+  workflow_run:
+    workflows: [evidence-gate]
+    types: [completed]
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+concurrency:
+  group: board
+  cancel-in-progress: false
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          sparse-checkout: scripts/board
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node scripts/board/move.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
