@@ -17,6 +17,7 @@
     "lint": "eslint .",
     "test": "node --test \"scripts/**/*.test.mjs\"",
     "gate": "node scripts/gate/evidence.mjs",
+    "pr:describe": "node scripts/pr/describe.mjs",
     "eval": "node scripts/eval/run.mjs"
   },
   "dependencies": {

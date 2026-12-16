@@ -14,4 +14,6 @@ React + Vite + TypeScript。パッケージ管理は pnpm。
 - 計画は、Issue に `plan-approved` のラベルが付くまで実装しない。ラベルは人が付ける。
 - `verification.md` の「実際」には、同じ手順を変える前と後で流した件数を「前：N回中M回」「後：N回中M回」の形で書く。
 - PR の本文に `Closes #<Issue 番号>` を書く。`node scripts/gate/evidence.mjs --local <Issue 番号>` が通るまで、レビューに出さない。
+- PR の説明は `.github/pull_request_template.md` の節（なぜ・何を変えたか・確かめたこと）で書く。読む人はこの会話を知らない。1つの節は数行にし、数字と事実を先に書く。「本 PR では」「〜を実装しました」のような前置き、まとめ、同じことの言い換えは書かない。確かめていないことも書く。
+- スクリーンショットはリポジトリに入れない。`evidence/<Issue 番号>/` に置き、PR の説明に載せる。説明は `evidence/<Issue 番号>/pr.md` に書いて、`pnpm pr:describe <PR 番号> evidence/<Issue 番号>/pr.md` で送る（本文の `![前](before.png)` の画像は自動で上がる）。
 - 合否や指示を決めるファイル（`AGENTS.md`・`CLAUDE.md`・`.claude/`・`.github/`・`eslint.config.js`・`tsconfig.json`・`vite.config.ts`・`package.json`・`pnpm-lock.yaml`・`scripts/`・`evals/`）は書き換えない。変える必要があれば、`plan.md` に変更の案として書き、人に頼む。

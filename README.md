@@ -43,6 +43,7 @@ Feature Map とコードが合っているかは `pnpm check:feature-map` で確
 | カードの書式 | `.github/ISSUE_TEMPLATE/card.yml`：終わったときに見える振る舞いを必須にする |
 | 工程の間のファイル | `tasks/<Issue 番号>/`：`investigation.md`・`plan.md`・`verification.md` |
 | 計画の承認 | 人が Issue に `plan-approved` のラベルを付ける |
+| PR の説明 | `.github/pull_request_template.md`（なぜ・何を変えたか・確かめたこと）。スクリーンショットはリポジトリに入れず `evidence/` に置き、`pnpm pr:describe <PR 番号> <本文>` で説明に載せる。エージェントには `gh pr edit` を許さず（ラベルを付けられるため）、本文と画像だけを変えるこのコマンドを許す |
 | 入れる判断へ進める条件 | `scripts/gate/`：計画の承認、証拠のファイル、前後の件数、保護したファイル。手元では `pnpm gate --local <番号>`、PR では `evidence-gate` の workflow（定義は main から読む） |
 | 検査 | `lint-test` の workflow：PR のコードを、main の検査の設定で確かめる |
 | 書き換えさせないもの | `.claude/settings.json`（deny とサンドボックス）と `.github/CODEOWNERS` |
