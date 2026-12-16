@@ -22,7 +22,14 @@ function fromEvent() {
     // ゲートが見た PR。同じリポジトリのブランチなら pull_requests に入っている。無ければコミットから探す。
     const run = payload.workflow_run;
     const number = run.pull_requests?.[0]?.number ?? JSON.parse(gh(['api', `repos/${repo}/commits/${run.head_sha}/pulls`]))[0]?.number;
-    if (number) pr = JSON.parse(gh(['api', `repos/${repo}/pulls/${number}`]));
+    if (number) {
+      const p = JSON.parse(gh(['api', `repos/${repo}/pulls/${number}`]));
+      // イベントの結果ではなく、PR の先頭のコミットで最後に始まったゲートの結果を見る。イベントの届く順番が前後しても、最後は今の状態になる。
+      const runs = JSON.parse(gh(['api', `repos/${repo}/commits/${p.head.sha}/check-runs?check_name=evidence-gate&filter=all`])).check_runs;
+      const latest = runs.sort((a, b) => b.started_at.localeCompare(a.started_at))[0];
+      const gate = latest?.status === 'completed' && ['success', 'failure'].includes(latest.conclusion) ? latest.conclusion : null;
+      pr = { draft: p.draft, body: p.body, gate };
+    }
   }
   return decide(event, payload, pr);
 }
