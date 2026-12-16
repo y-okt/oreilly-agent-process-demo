@@ -14,6 +14,7 @@ const graphql = (query, variables) => JSON.parse(gh(['api', 'graphql', '--input'
 const repo = process.env.GITHUB_REPOSITORY ?? gh(['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner']).trim();
 const [owner, name] = repo.split('/');
 
+let prNumber = null;
 function fromEvent() {
   const event = process.env.GITHUB_EVENT_NAME;
   const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
@@ -23,12 +24,13 @@ function fromEvent() {
     const run = payload.workflow_run;
     const number = run.pull_requests?.[0]?.number ?? JSON.parse(gh(['api', `repos/${repo}/commits/${run.head_sha}/pulls`]))[0]?.number;
     if (number) {
+      prNumber = number;
       const p = JSON.parse(gh(['api', `repos/${repo}/pulls/${number}`]));
       // イベントの結果ではなく、PR の先頭のコミットで最後に始まったゲートの結果を見る。イベントの届く順番が前後しても、最後は今の状態になる。
       const runs = JSON.parse(gh(['api', `repos/${repo}/commits/${p.head.sha}/check-runs?check_name=evidence-gate&filter=all`])).check_runs;
       const latest = runs.sort((a, b) => b.started_at.localeCompare(a.started_at))[0];
       const gate = latest?.status === 'completed' && ['success', 'failure'].includes(latest.conclusion) ? latest.conclusion : null;
-      pr = { draft: p.draft, body: p.body, gate };
+      pr = { open: p.state === 'open', draft: p.draft, body: p.body, gate };
     }
   }
   return decide(event, payload, pr);
@@ -77,9 +79,18 @@ if (!item) {
   const added = graphql(`mutation($project: ID!, $content: ID!) { addProjectV2ItemById(input: {projectId: $project, contentId: $content}) { item { id } } }`, { project: project.id, content: issue.id });
   item = added.addProjectV2ItemById.item;
 }
-graphql(
-  `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
-    updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field, value: {singleSelectOptionId: $option}}) { clientMutationId } }`,
-  { project: project.id, item: item.id, field: project.field.id, option: option.id },
-);
+const setColumn = (to) =>
+  graphql(
+    `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+      updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field, value: {singleSelectOptionId: $option}}) { clientMutationId } }`,
+    { project: project.id, item: item.id, field: project.field.id, option: project.field.options.find((o) => o.name === to).id },
+  );
+setColumn(move.to);
 console.log(`#${move.issue}：${from ?? 'ボードの外'} → ${move.to}`);
+
+// 列を読んでから書くまでの間に PR が merge されると、ボードの自動の動きが Closed にした後へ、古い列を書いてしまう。
+// 書いた後に PR をもう一度見て、merge されていれば Closed に直す。これより後の merge なら、ボードの自動の動きが Closed にする。
+if (prNumber && JSON.parse(gh(['api', `repos/${repo}/pulls/${prNumber}`])).merged) {
+  setColumn('Closed');
+  console.log(`PR #${prNumber} は merge 済みなので、#${move.issue} を Closed に直しました。`);
+}

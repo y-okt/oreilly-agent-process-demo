@@ -9,7 +9,7 @@ export const issueIn = (body) => {
 /**
  * @param {string} event GITHUB_EVENT_NAME
  * @param {any} payload イベントの中身
- * @param {{ draft: boolean, body: string, gate: 'success' | 'failure' | null } | null} pr
+ * @param {{ open: boolean, draft: boolean, body: string, gate: 'success' | 'failure' | null } | null} pr
  *   workflow_run のときだけ。ゲートが見た PR の今の状態。gate は、その PR の先頭のコミットで最後に終わったゲートの結果
  * @returns {{ issue: number, to: string, onlyFrom: string[] } | null}
  */
@@ -20,9 +20,9 @@ export function decide(event, payload, pr = null) {
     return { issue: payload.issue.number, to: 'In Progress', onlyFrom: ['Pending Triage', 'Backlog'] };
   }
   // ゲートは、PR の push・説明の編集・ラベル・ready のたびに動く。終わったら、PR の今の状態で列を決める。
-  // Draft はまだ作業中なので動かさない。レビューに出ていて、ゲートが通っていれば Pending Merge、落ちていれば In Review。
+  // Draft はまだ作業中、閉じた PR はもう終わっているので動かさない。レビューに出ていて、ゲートが通っていれば Pending Merge、落ちていれば In Review。
   if (event === 'workflow_run' && payload.workflow_run?.name === 'evidence-gate') {
-    if (pr === null || pr.draft) return null;
+    if (pr === null || !pr.open || pr.draft) return null;
     const issue = issueIn(pr.body);
     if (issue === null) return null;
     if (pr.gate === 'success') return { issue, to: 'Pending Merge', onlyFrom: ['In Progress', 'In Review'] };
