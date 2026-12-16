@@ -9,7 +9,8 @@
       "Bash(pnpm check:feature-map)",
       "Bash(pnpm gate:*)",
       "Bash(node skills/verify-dashboard/control-dashboard.mjs:*)",
-      "Bash(node scripts/verify/browser.mjs)"
+      "Bash(node scripts/verify/browser.mjs)",
+    "Bash(pnpm pr:describe:*)"
     ],
     "deny": [
       "Edit(/AGENTS.md)",
